@@ -9,10 +9,9 @@ gguf/
 backups/
 # Private notes about the owner, not about the code
 council/
-models/
+PLAN.md
 *.gguf
 *.safetensors
-*.onnx
 .env.*
 *.pem
 *.key

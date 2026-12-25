@@ -1,7 +1,7 @@
 # Invoice agent
 
 Reads photos of Indian GST invoices, checks them with plain code, and gives them to a person to approve.
-The plan is in [PLAN.md](PLAN.md). Test results are in [RESULTS.md](RESULTS.md).
+Test results are in [RESULTS.md](RESULTS.md).
 
 **Works on one computer:** login, upload, reading, checks, review screen, history and CSV export.
 **Trained:** on Kaggle with synthetic invoices ([train/kaggle.ipynb](train/kaggle.ipynb)). On 50 real invoices from unseen suppliers, 56% are read fully right, against 44% before training. On the 64 building invoices nothing changed (48% both), so over all 114 it is 52% against 46%, which could be luck (p = 0.15). The labels were made by Claude and still need a person's check.
@@ -36,6 +36,7 @@ Open http://127.0.0.1:8100. Your labels are saved in `data/labels/labels.json` a
 .venv\Scripts\python -m invoice.score data/labels/claude.json data/readings/qwen3.5-4b.json test
 ```
 
+These files are in `data/`, which is not in git, because they hold real GST numbers.
 `test` scores only suppliers that were never used while building. `dev` scores the others.
 `claude.json` was labelled by Claude, twice and separately. For labels you made yourself, use `labels.json`.
 
@@ -83,4 +84,7 @@ docker compose up -d db
 
 Photos: [Indian Grocery Tax Invoice Image Dataset](https://www.kaggle.com/datasets/surajitsadhukhan/indian-grocery-tax-invoice-image-dataset)
 by Surajit Sadhukhan, CC BY 4.0. Attack invoices: [Divya52/indian-gst-invoices](https://huggingface.co/datasets/Divya52/indian-gst-invoices), CC BY 4.0.
-`data/` is not in git.
+`data/` is not in git. GST numbers and names in the tests are made up.
+
+Model: `models/page_direction.onnx` is PaddlePaddle's text image orientation model, as converted in
+[RapidOrientation](https://github.com/RapidAI/RapidOrientation) 0.0.4, unchanged, Apache 2.0 ([licence](models/LICENSE-page_direction.txt)).
