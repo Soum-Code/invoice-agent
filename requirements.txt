@@ -1,0 +1,8 @@
+fastapi==0.121.2
+uvicorn==0.38.0
+python-multipart==0.0.20
+httpx==0.28.1
+pillow==11.3.0
+onnxruntime==1.31.1
+psycopg[binary]==3.3.11
+pytest==9.0.1

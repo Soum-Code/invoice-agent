@@ -1,0 +1,34 @@
+# One server. Adds HTTPS and a CPU model server to docker-compose.yml. See DEPLOY.md.
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+services:
+  db:
+    environment:
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?set it in .env}
+    ports: !reset []
+  app:
+    environment: &env
+      DATABASE_URL: postgresql://postgres:${DB_PASSWORD}@db/postgres
+      MODEL_URL: http://model:8080/v1
+      HTTPS: "1"
+      FORWARDED_ALLOW_IPS: "*"  # the visitor's address comes from Caddy; no other machine can reach the app
+      OUR_GSTIN: ${OUR_GSTIN:-}
+      AUTO_APPROVE: ${AUTO_APPROVE:-0}
+      DELETE_AFTER_HOURS: ${DELETE_AFTER_HOURS:-}
+    ports: !reset []
+  worker:
+    environment: *env
+  model:
+    # Pinned: the engine changes how well the model reads (RESULTS.md). Score the building invoices again before moving it.
+    image: ghcr.io/ggml-org/llama.cpp:server@sha256:51eedc876589a6ac3f0d99b62aa37a538250801c3045e9fdf344cd3c3bdd63fe
+    # --cache-ram 0: by default the server keeps old prompts, filled 6 GB after 8 invoices and then almost stopped
+    command: -m /models/qwen3.5-4b-invoices-Q4_K_M.gguf --mmproj /models/mmproj-F16.gguf -c 12288 --parallel 1 --host 0.0.0.0 --reasoning-budget 0 --cache-ram 0
+    volumes: ["${MODEL_DIR:-./gguf}:/models:ro"]
+    restart: unless-stopped
+  web:
+    image: caddy:2-alpine
+    command: caddy reverse-proxy --from ${DOMAIN:?set it in .env} --to app:8000
+    ports: ["80:80", "443:443"]
+    volumes: ["caddy:/data"]
+    restart: unless-stopped
+volumes:
+  caddy:

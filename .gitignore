@@ -1,0 +1,23 @@
+data/
+.venv/
+__pycache__/
+.pytest_cache/
+.env
+kaggle_upload.zip
+out/
+gguf/
+backups/
+# Private notes about the owner, not about the code
+council/
+models/
+*.gguf
+*.safetensors
+*.onnx
+.env.*
+*.pem
+*.key
+*.log
+*.db
+*.sqlite*
+*.dump
+uploads/

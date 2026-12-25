@@ -1,0 +1,10 @@
+services:
+  db:
+    ports: !reset []
+  app:
+    ports: !override ["127.0.0.1:8010:8000"]
+    environment: &env
+      MODEL_URL: http://host.docker.internal:1235/v1
+      LEASE_SECONDS: "20"
+  worker:
+    environment: *env

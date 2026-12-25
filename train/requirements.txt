@@ -1,0 +1,9 @@
+torch
+torchvision
+transformers>=5.8
+peft
+accelerate
+mlflow
+httpx
+pillow
+onnxruntime

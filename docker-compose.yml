@@ -1,0 +1,29 @@
+# Local use. Ports are open to this computer only.
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_PASSWORD: local-only
+    ports: ["127.0.0.1:55432:5432"]
+    volumes: ["db:/var/lib/postgresql/data"]
+    healthcheck:
+      test: pg_isready -U postgres
+      interval: 3s
+      retries: 20
+    restart: unless-stopped
+  app: &app
+    build: .
+    environment: &env
+      DATABASE_URL: postgresql://postgres:local-only@db/postgres
+      MODEL_URL: http://host.docker.internal:1234/v1
+      MODEL_NAME: qwen3.5-4b
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    ports: ["127.0.0.1:8000:8000"]
+    depends_on: { db: { condition: service_healthy } }
+    restart: unless-stopped
+  worker:
+    <<: *app
+    command: python -m invoice.worker
+    ports: []
+volumes:
+  db:

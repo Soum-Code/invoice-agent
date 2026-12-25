@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Label invoices</title>
+<style>
+  * { box-sizing: border-box }
+  body { margin: 0; font: 15px/1.4 system-ui, sans-serif; color: #1c2321; background: #f3f5f4; display: grid; grid-template-columns: 1fr 380px; height: 100vh }
+  #view { overflow: auto; background: #2a302e; }
+  #view img { display: block; width: 100%; cursor: zoom-in }
+  #view.big img { width: 200%; cursor: zoom-out }
+  form { padding: 16px; overflow: auto; background: #fff }
+  label { display: block; margin-top: 8px; font-weight: 600 }
+  #fields div { display: grid; grid-template-columns: 125px 1fr; align-items: center; gap: 0 8px; margin-top: 6px }
+  #fields label { margin: 0; font-size: 14px }
+  #fields .error { grid-column: 2 }
+  input, select, button { font: inherit; padding: 6px 8px; border: 1px solid #9aa5a1; border-radius: 6px; background: #fff; color: inherit }
+  input, select { width: 100% }
+  .row { display: flex; gap: 6px; align-items: center }
+  .row button { white-space: nowrap }
+  button { cursor: pointer }
+  button.main { background: #14532d; border-color: #14532d; color: #fff; font-weight: 600; flex: 1 }
+  :focus-visible { outline: 3px solid #2f7dd1; outline-offset: 1px }
+  .error { color: #a11212; font-weight: 400 }
+  #note { margin-top: 12px; padding: 9px; border-radius: 6px; background: #eef2f0; min-height: 40px; white-space: pre-line }
+  #note.warn { background: #fdf0d5 }
+  p { margin: 6px 0; color: #4a5551 }
+  @media (max-width: 800px) { body { grid-template-columns: 1fr; height: auto } #view { height: 55vh } }
+</style>
+<div id="view"><img id="img" alt="Invoice photo"></div>
+<form id="form" autocomplete="off">
+  <div class="row"><button type="button" id="prev">Back</button><strong id="where" style="flex:1;text-align:center"></strong><button type="button" id="next">Skip</button></div>
+  <p id="count"></p>
+  <div class="row"><button type="button" id="turn">Rotate photo</button><button type="button" id="todo">Next unlabelled</button></div>
+  <label for="invoice">This photo is</label><select id="invoice"></select>
+  <label for="type">Kind of paper</label><select id="type"></select>
+  <div id="fields"></div>
+  <p>Copy what is printed. Leave empty if it is not on any page. Type ? if it is there but you cannot read it. For a second page, fill in what the first page did not have.</p>
+  <div class="row"><button class="main">Save and go on (Enter)</button></div>
+  <div id="note" role="status"></div>
+</form>
+<script>
+const $ = id => document.getElementById(id);
+const REPEATS = ["supplier_name", "supplier_gstin", "buyer_gstin"];  // offer what you typed before
+let s, at = 0, rotate = 0;
+
+const saved = () => s.store.photos[s.photos[at]];
+function showImage() { $("img").src = `/image/${encodeURIComponent(s.photos[at])}?rotate=${rotate}`; }
+
+function fill(invoice) {
+  const inv = s.store.invoices[invoice];
+  $("type").value = inv ? inv.type : s.types[0];
+  for (const f in s.fields) { $(f).value = inv?.fields[f] ?? ""; $("e-" + f).textContent = ""; }
+  $("fields").hidden = $("type").value !== s.types[0];
+}
+
+function show(i) {
+  at = Math.max(0, Math.min(s.photos.length - 1, i));
+  const name = s.photos[at], mine = saved();
+  $("img").removeAttribute("src");
+  if (mine) { rotate = mine.rotate; showImage(); }
+  else fetch(`/turn/${encodeURIComponent(name)}`).then(r => r.json()).catch(() => 0).then(t => { if (s.photos[at] === name) { rotate = t; showImage(); } });
+  $("view").scrollTop = 0;
+  $("where").textContent = `Photo ${at + 1} of ${s.photos.length}`;
+  $("count").textContent = `${Object.keys(s.store.photos).length} photos labelled, ${Object.keys(s.store.invoices).length} papers`;
+  const pick = $("invoice");
+  pick.replaceChildren(new Option("A new invoice (first page)", name));
+  for (const [id, inv] of Object.entries(s.store.invoices).reverse())
+    if (id !== name) pick.add(new Option(`Another page of ${inv.fields.supplier_name ?? inv.type} ${inv.fields.invoice_number ?? ""} (photo ${s.photos.indexOf(id) + 1})`, id));
+  for (const f of REPEATS)
+    $("l-" + f).replaceChildren(...[...new Set(Object.values(s.store.invoices).map(v => v.fields[f]))].filter(v => v && v !== "?").map(v => new Option(v)));
+  pick.value = mine ? mine.invoice : name;
+  fill(pick.value);
+}
+
+function note(text, warn) { $("note").textContent = text; $("note").className = warn ? "warn" : ""; }
+
+$("form").onsubmit = async e => {
+  e.preventDefault();
+  const fields = Object.fromEntries(Object.keys(s.fields).map(f => [f, $(f).value]));
+  const body = { photo: s.photos[at], rotate, invoice: $("invoice").value, type: $("type").value, fields };
+  let r, d;
+  try {
+    r = await fetch("/save", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    d = await r.json();
+  } catch { return note("Not saved: the labelling program is not running. Start it again, then save.", true); }
+  for (const f in s.fields) $("e-" + f).textContent = d.detail?.[f] ?? "";
+  if (!r.ok) return note(typeof d.detail === "string" ? "Not saved. " + d.detail : "Not saved. Fix the marked fields.", true);
+  s.store = d.store;
+  if (d.hints.length) { show(at); return note("Saved, but please look again:\n" + d.hints.join("\n") + "\nIf the paper really says this, press Skip.", true); }
+  note(`Saved photo ${at + 1}.`);
+  show(at + 1);
+  $("supplier_name").focus();
+};
+$("turn").onclick = () => { rotate = (rotate + 90) % 360; showImage(); };
+$("prev").onclick = () => { note(""); show(at - 1); };
+$("next").onclick = () => { note(""); show(at + 1); };
+$("todo").onclick = () => { const i = s.photos.findIndex(p => !s.store.photos[p]); i < 0 ? note("Every photo is labelled.") : show(i); };
+$("invoice").onchange = () => fill($("invoice").value);
+$("type").onchange = () => { $("fields").hidden = $("type").value !== s.types[0]; };
+$("img").onclick = () => $("view").classList.toggle("big");
+
+fetch("/state").then(r => r.json()).then(d => {
+  s = d;
+  s.types.forEach(t => $("type").add(new Option(t)));
+  for (const [f, name] of Object.entries(s.fields)) {
+    const l = document.createElement("label"), i = document.createElement("input"), e = document.createElement("span");
+    const row = document.createElement("div"), list = document.createElement("datalist");
+    l.htmlFor = i.id = f; l.textContent = name; e.id = "e-" + f; e.className = "error";
+    if (REPEATS.includes(f)) { list.id = "l-" + f; i.setAttribute("list", list.id); }
+    row.append(l, i, e, list);
+    $("fields").append(row);
+  }
+  const first = s.photos.findIndex(p => !s.store.photos[p]);
+  show(first < 0 ? 0 : first);
+}).catch(() => note("Could not load the photos. Run scripts/prepare_photos.py first.", true));
+</script>
+</html>

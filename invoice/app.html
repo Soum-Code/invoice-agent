@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Invoices</title>
+<style>
+  * { box-sizing: border-box }
+  body { margin: 0; font: 15px/1.45 system-ui, sans-serif; color: #1c2321; background: #f3f5f4 }
+  header { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; padding: 12px 20px; background: #fff; border-bottom: 1px solid #cfd7d4 }
+  h1 { font-size: 18px; margin: 0; flex: 1 }
+  main { padding: 20px; max-width: 1400px; margin: auto }
+  button, input, .button { font: inherit; padding: 7px 11px; border: 1px solid #9aa5a1; border-radius: 6px; background: #fff; color: inherit; text-decoration: none; cursor: pointer }
+  .main { background: #14532d; border-color: #14532d; color: #fff; font-weight: 600 }
+  :focus-visible { outline: 3px solid #2f7dd1; outline-offset: 1px }
+  table { width: 100%; border-collapse: collapse; background: #fff }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid #dfe5e2 }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums }
+  td button { border: 0; padding: 0; background: none; color: #14532d; font-weight: 600; text-decoration: underline }
+  .fail { color: #a11212 } .pass { color: #14532d } .muted { color: #55605c }
+  #note { min-height: 24px; margin: 0 0 10px }
+  #detail { display: grid; grid-template-columns: minmax(0, 1fr) 420px; gap: 20px }
+  #pages img { width: 100%; display: block; margin-bottom: 8px }
+  #login { max-width: 420px; margin: 60px auto; position: static }
+  #stats { margin: 0 0 14px } #history { color: #55605c }
+  form { background: #fff; padding: 16px; border-radius: 8px; align-self: start; position: sticky; top: 12px }
+  form label { display: grid; grid-template-columns: 140px 1fr; gap: 8px; align-items: center; margin-bottom: 7px; font-weight: 600; font-size: 14px }
+  form input { width: 100%; cursor: text } form .doubt { background: #fdf0d5 } form .bad { border: 2px solid #a11212 }
+  ul { padding: 0; list-style: none; font-size: 14px } li { padding: 3px 0 }
+  .row { display: flex; gap: 8px }
+  [hidden] { display: none !important }
+  .scroll { overflow-x: auto }
+  @media (max-width: 900px) { #detail { grid-template-columns: 1fr } form { position: static } }
+</style>
+<header>
+  <h1>Invoices</h1>
+  <button id="back" hidden>Back to the list</button>
+  <input type="file" id="files" accept="image/jpeg,image/png" multiple hidden>
+  <button class="main" id="add">Add an invoice</button>
+  <a class="button" href="/export.csv">Download approved (CSV)</a>
+  <button id="logout">Log out</button>
+</header>
+<form id="login" hidden>
+  <h2>Log in</h2>
+  <label>Name <input name="name" autocomplete="username" required></label>
+  <label>Password <input name="password" type="password" autocomplete="current-password" required></label>
+  <button class="main">Log in</button>
+  <p id="wrong" class="fail" role="alert"></p>
+</form>
+<main>
+  <p id="note" role="status"></p>
+  <div id="list" class="scroll">
+    <p id="stats" class="muted"></p>
+    <table><thead><tr><th>No.</th><th>Status</th><th>Supplier</th><th>Invoice number</th><th>Date</th><th class="num">Total</th></tr></thead><tbody id="rows"></tbody></table>
+    <p id="empty" class="muted" hidden>No invoices yet. Add a photo. For an invoice with several pages, choose all its photos together.</p>
+  </div>
+  <div id="detail" hidden>
+    <div id="pages"></div>
+    <form id="form" autocomplete="off">
+      <div id="fields"></div>
+      <ul id="checks"></ul>
+      <ul id="history"></ul>
+      <div class="row" id="buttons"><button class="main" type="submit">Approve</button><button type="button" id="reject">Reject</button></div>
+    </form>
+  </div>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const WORDS = { queued: "Waiting", reading: "Being read", review: "Needs you", approved: "Approved", rejected: "Rejected", failed: "Could not read" };
+let current = null, seen = null;
+const el = (tag, text, cls) => { const e = document.createElement(tag); e.textContent = text ?? ""; if (cls) e.className = cls; return e; };
+const note = (text, bad) => { $("note").textContent = text; $("note").className = bad ? "fail" : ""; };
+
+async function call(url, options) {
+  let r;
+  try { r = await fetch(url, options); } catch { throw { message: "The app is not answering. Is it running?" }; }
+  const d = await r.json().catch(() => ({}));
+  if (r.status === 401 && url !== "/login") askLogin();
+  if (!r.ok) throw { message: typeof d.detail === "string" ? d.detail : d.detail ? "Fix the marked fields." : "The server has a problem. Try again in a minute.", fields: d.detail ?? {} };
+  return d;
+}
+
+function askLogin() { $("login").hidden = false; document.querySelector("main").hidden = document.querySelector("header").hidden = true; }
+
+$("login").onsubmit = async e => {
+  e.preventDefault();
+  const f = new FormData(e.target);
+  try {
+    await call("/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(Object.fromEntries(f)) });
+    e.target.reset(); $("wrong").textContent = ""; $("login").hidden = true;
+    document.querySelector("main").hidden = document.querySelector("header").hidden = false; note(""); home();
+  } catch (x) { $("wrong").textContent = x.message; }
+};
+$("logout").onclick = async () => { await call("/logout", { method: "POST" }).catch(() => {}); askLogin(); };
+
+async function list() {
+  const [rows, st] = await Promise.all([call("/invoices"), call("/stats")]);
+  $("stats").textContent = `${st.waiting} waiting, ${st.needs_you} need you, ${st.approved} approved (${st.approved_without_a_person} without a person), ${st.failed} could not be read` + (st.seconds_per_invoice ? `. About ${Math.round(st.seconds_per_invoice)} seconds each.` : ".");
+  $("empty").hidden = rows.length > 0;
+  $("rows").replaceChildren(...rows.map(r => {
+    const tr = document.createElement("tr"), f = r.fields ?? {}, open = el("button", `${r.id}`), first = document.createElement("td"), status = el("td", WORDS[r.status]);
+    open.onclick = () => show(r.id).catch(e => note(e.message, true)); first.append(open);
+    if (r.status === "review") status.append(el("span", r.problems ? `, ${r.problems} problem${r.problems > 1 ? "s" : ""}` : ", checks pass", r.problems ? "fail" : "pass"));
+    if (r.status === "queued" && r.error) status.append(el("span", " (" + r.error + ")", "muted"));
+    tr.append(first, status, el("td", f.supplier_name), el("td", f.invoice_number), el("td", f.invoice_date), el("td", f.total, "num"));
+    return tr;
+  }));
+}
+
+async function show(id) {
+  const d = await call(`/invoices/${id}`), open = ["review", "failed", "rejected"].includes(d.status);
+  current = id; seen = d.status; note(d.status === "failed" ? `Could not read this one: ${d.error} You can type the values.` : `Invoice ${id}: ${WORDS[d.status]}`);
+  $("list").hidden = true; $("detail").hidden = $("back").hidden = false;
+  $("pages").replaceChildren(...Array.from({ length: d.pages }, (_, n) => { const i = new Image(); i.src = `/invoices/${id}/pages/${n}`; i.alt = `Page ${n + 1}`; return i; }));
+  const values = d.final ?? d.reading ?? {};
+  $("fields").replaceChildren(...Object.entries(d.names).map(([f, name]) => {
+    const l = el("label", name), i = document.createElement("input"); i.name = f; i.value = values[f] ?? ""; i.disabled = !open; if (open && (d.sure?.[f] ?? 1) < 0.8) { i.classList.add("doubt"); i.title = "The model was not sure of this one."; } l.append(i); return l;
+  }));
+  const MARK = { pass: "✓ ", fail: "✗ ", "cannot check": "– " };
+  $("checks").replaceChildren(...(d.checks ?? []).map(([name, result, why]) => el("li", MARK[result] + name + (result === "cannot check" ? ": please check by eye" : "") + (why && result !== "pass" ? ` (${why})` : ""), result === "cannot check" ? "muted" : result)));
+  if (d.score !== null) $("checks").append(el("li", `Estimated chance that everything is right: ${Math.round(d.score * 100)}%`));
+  $("history").replaceChildren(...d.history.map(h => el("li", `${new Date(h.at).toLocaleString()}: ${h.event} by ${h.who}` + (Object.keys(h.corrected ?? {}).length ? `, corrected ${Object.keys(h.corrected).map(f => d.names[f].toLowerCase()).join(", ")}` : ""))));
+  $("buttons").hidden = !open;
+}
+
+function home() { current = null; $("detail").hidden = $("back").hidden = true; $("list").hidden = false; return list(); }
+
+async function decide(action, confirmed) {
+  const fields = Object.fromEntries([...$("fields").querySelectorAll("input")].map(i => [i.name, i.value]));
+  try {
+    await call(`/invoices/${current}/decision`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action, fields, seen, confirm: !!confirmed }) });
+    const id = current; await home(); note(`Invoice ${id} ${action === "approve" ? "approved" : "rejected"}.`);
+  } catch (e) {
+    if (e.fields?.failing) return confirm(`These checks fail:\n\n${e.fields.failing.join("\n")}\n\nApprove anyway?`) ? decide(action, true) : note("Not approved.");
+    note(e.message, true);
+    for (const i of $("fields").querySelectorAll("input")) i.classList.toggle("bad", !!e.fields?.[i.name]);
+  }
+}
+$("form").onsubmit = e => { e.preventDefault(); decide("approve"); };
+$("reject").onclick = () => decide("reject");
+$("back").onclick = () => { note(""); home(); };
+$("add").onclick = () => $("files").click();
+$("files").onchange = async () => {
+  const body = new FormData(); for (const f of $("files").files) body.append("files", f);
+  $("files").value = ""; note("Uploading…");
+  try { const d = await call("/invoices", { method: "POST", body }); await home(); note(d.new ? `Invoice ${d.id} added. It is read in the background.` : `You already added this photo: it is invoice ${d.id}.`); }
+  catch (e) { note(e.message, true); }
+};
+home().catch(e => note(e.message, true));
+setInterval(() => { if (current === null && $("login").hidden) list().catch(e => note(e.message, true)); }, 4000);
+</script>
+</html>
