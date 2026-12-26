@@ -32,6 +32,10 @@ with the same llama.cpp server, settings and photos, on the 50 real invoices fro
   invoices were not used for training either, but the prompt and settings were chosen on them with the untrained model, which may
   favour it. Buyer GSTIN rose there too (49 to 54) and tax fell (45 to 42).
 - All 114 together: 53 (46%) to 59 (52%), 9 right only after and 3 only before, p = 0.15. Buyer GSTIN: 83 to 101.
+- **On 100 synthetic invoices it reads 85 fully right, against 67 untrained** (19 right only after, 1 only before, p < 0.001). The checks
+  passed 78, none wrong. This says little about real invoices: the training invoices came from the same generator, and 40 of these 100
+  were used to choose the best checkpoint (on the other 60: 51 against 40). The untrained model was also run on LM Studio here, not on
+  llama.cpp, so part of the difference can come from the program.
 - The rule set before training was: use the trained model if it gains at least 5 points on unseen suppliers. It does.
 - Almost all of the gain is the buyer GSTIN. Amounts did not improve.
 - **The trained model leaves printed tax empty more often:** on 5 of the 114 invoices, against 0 for the untrained one. An empty tax
