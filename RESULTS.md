@@ -23,7 +23,8 @@ with the same llama.cpp server, settings and photos, on the 50 real invoices fro
 | Invoice number | 48 | 47 |
 | Total | 42 | 41 |
 | Taxable | 42 | 39 |
-| Approved by the checks, wrong | 26, 5 wrong | 25, 5 wrong |
+| Approved by the first checks, wrong | 26, 5 wrong | 25, 5 wrong |
+| Approved with the round-off check, wrong | 20, 0 wrong | 20, 1 wrong |
 
 - 7 invoices, from 6 suppliers, are right only after training, and 1 only before. Luck is not ruled out (exact paired test, p = 0.07),
   because 50 invoices are few.
@@ -36,7 +37,8 @@ with the same llama.cpp server, settings and photos, on the 50 real invoices fro
 - **The trained model leaves printed tax empty more often:** on 5 of the 114 invoices, against 0 for the untrained one. An empty tax
   always goes to a person. A likely cause of one is a mistake in the training answers: a printed tax of 0.00 was given as empty (only 4 of the
   training invoices have no tax). The code is fixed, but the model was not trained again. It does not explain the other 4.
-- **It is not safer to approve without a person.** The checks still pass 5 wrong invoices, so the true error rate could be up to 34%.
+- **It is not safer to approve without a person.** With the round-off check added later, the checks still pass 4 wrong
+  invoices of 53 over all 114, so the true error rate could be up to 15%.
 - The decision score was fitted to the untrained model. It ranks right above wrong 84% of the time on the trained model's readings and
   90% on the untrained model's. It has not been fitted again.
 - Kaggle's own check gave the trained model 29 of 50, with the full-size weights and no forced answer format. The "before" score
@@ -79,6 +81,23 @@ On the 50 invoices from unseen suppliers the difference is much smaller: 22 (44%
 (p = 0.73). There the checks passed more wrong readings with llama.cpp: 5 of 26, against 3 of 20.
 
 ## Can it approve invoices without a person? No
+
+**A check added on 26 December 2026:** a total with paise now goes to a person. The model sometimes read the total before round-off, and
+then the sums still agree. All real invoices, before and after:
+
+| Model | Approved, wrong: before | Approved, wrong: after | Error rate could be up to |
+|---|---|---|---|
+| Trained, llama.cpp (the server setup) | 58, 8 wrong | 53, 4 wrong | 15% |
+| Untrained, llama.cpp | 56, 7 wrong | 49, 1 wrong | 8% |
+| Untrained, LM Studio (the local app) | 43, 6 wrong | 38, 1 wrong | 10% |
+
+- It sent 1 correctly read invoice to a person with llama.cpp, and none with LM Studio.
+- **This is not a fresh test.** The mistake was already known from both sets, and the rule was written because of it. New invoices are
+  needed to confirm the gain. A shop whose suppliers do not round their totals would have to look at all of those by hand.
+- Per supplier, 4 of the 14 with an approved invoice still had a wrong one on the trained model. The remaining mistakes are in names,
+  invoice numbers and one GSTIN. Automatic approval stays off.
+
+**The rest of this section was measured before that check.**
 
 If every invoice that passes all plain-code checks were approved:
 

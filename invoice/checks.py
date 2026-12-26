@@ -49,6 +49,8 @@ def run_checks(inv, today=None):
         add("amounts add up", abs(gap) <= Decimal("0.02") or rounded, f"total - taxable - tax = {gap}")
         ok = total > 0 and taxable > 0 and 0 <= tax <= taxable * max(RATES) / 100 + 1
         add("tax rate is possible", ok)
+    if total is not None and total % 1:  # the sums also agree when the total before round-off was read, so a person looks
+        add("total is after round-off", None, "it has paise")
 
     try:
         day = date.fromisoformat(inv.get("invoice_date") or "")

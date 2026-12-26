@@ -51,6 +51,7 @@ curl https://invoices.example.com/health
 | Update | `git checkout main && git pull && dc up -d --build` |
 | Go back | `git checkout OLD_COMMIT && dc up -d --build` |
 
+Backup and restore were tested on a laptop on 26 December 2026, on the same database and on an empty one.
 Copy backups to another place. A backup on the same server is lost with it. Backups contain invoice photos.
 
 ## Before real invoices from a business

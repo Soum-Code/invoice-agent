@@ -67,6 +67,8 @@ def test_checks():
     assert results(buyer_gstin=GOOD["supplier_gstin"])["two different GSTINs"] == "fail"
     assert results()["invoice number"] == "cannot check"
     assert results(taxable="2840.60", tax="142", total="2983.00")["amounts add up"] == "pass"  # rounded to whole rupees
+    before = {n: r for n, r in results(total="2982.64").items() if r != "pass"}  # the total before round-off
+    assert before == {"total is after round-off": "cannot check", "invoice number": "cannot check"}
     assert results(total="2984.00")["amounts add up"] == results(total="2983.10")["amounts add up"] == "fail"
 
 
